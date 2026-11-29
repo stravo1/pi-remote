@@ -329,24 +329,33 @@ test("a queued message arriving after a run starts a new prompt", async (context
   assert.match(JSON.stringify(session.snapshot.messages), /A late follow-up/);
 });
 
-test("summarizes after the first response without polling", async (context) => {
+test("summarizes the first request before the first response", async (context) => {
+  let release!: (value: ReturnType<typeof fauxAssistantMessage>) => void;
   const { directory, adapter, faux } = await setup(
     context,
-    [fauxAssistantMessage("Done."), fauxAssistantMessage("Update session summaries")],
+    [
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      fauxAssistantMessage("Update session summaries"),
+    ],
     10,
   );
   const session = await adapter.create(directory);
   context.after(() => session.close());
-  await session.prompt("Add session summaries");
-  const messages = session.snapshot.messages;
-  assert.equal(faux.state.callCount, 1);
+  const run = session.prompt("Add session summaries");
   for (let attempt = 0; attempt < 100 && faux.state.callCount < 2; attempt++) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
-  assert.equal((await adapter.list(directory))[0].name, "Update session summaries");
-  assert.deepEqual(session.snapshot.messages, messages);
-  await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(faux.state.callCount, 2);
+  assert.equal(session.is_running, true);
+  assert.equal(session.name, "Update session summaries");
+  assert.doesNotMatch(JSON.stringify(session.snapshot.messages), /Done\./);
+  release(fauxAssistantMessage("Done."));
+  await run;
+  assert.equal((await adapter.list(directory))[0].name, "Update session summaries");
+  assert.match(JSON.stringify(session.snapshot.messages), /Done\./);
 });
 
 test("summary uses only recent text and discards a result when the conversation changes", async (context) => {
@@ -373,7 +382,7 @@ test("summary uses only recent text and discards a result when the conversation 
   const first = job.update();
   assert.equal(job.update(), first);
   while (!release) await new Promise((resolve) => setImmediate(resolve));
-  assert.doesNotMatch(received, /Original task|Recent 0|Recent 1/);
+  assert.doesNotMatch(received, /Original task|Recent 0|Recent 1|Done\./);
   assert.match(received, /Recent 7/);
   session.session.agent.state.messages.push({ role: "user", content: "Changed task", timestamp: 9 });
   release(fauxAssistantMessage("Stale summary"));
@@ -452,7 +461,31 @@ test("summaries keep the last line and skip reasoning text or quotes", async (co
   assert.equal(session.session.sessionName, "Fix login form errors");
 });
 
-test("summary skips busy sessions and retries after a failed response", async (context) => {
+test("the first title ignores a busy session while periodic checks wait for it", async (context) => {
+  const { directory, adapter, faux } = await setup(context, [
+    fauxAssistantMessage("Done."),
+    fauxAssistantMessage("Work the queue"),
+    fauxAssistantMessage("UNCHANGED"),
+  ]);
+  const session = await adapter.create(directory);
+  context.after(() => session.close());
+  await session.prompt("Work the queue");
+  let busy = true;
+  const job = new SessionSummaryJob(session.session, () => busy);
+  context.after(() => job.close());
+  await job.update();
+  assert.equal(session.name, "Work the queue");
+
+  session.session.agent.state.messages.push({ role: "user", content: "Next", timestamp: 1 });
+  await job.update();
+  assert.equal(faux.state.callCount, 2);
+
+  busy = false;
+  await job.update();
+  assert.equal(faux.state.callCount, 3);
+});
+
+test("an initial title retries after a failed response", async (context) => {
   const { directory, adapter, faux } = await setup(context, [
     fauxAssistantMessage("Done."),
     fauxAssistantMessage("", { stopReason: "error", errorMessage: "Unavailable" }),
@@ -460,18 +493,13 @@ test("summary skips busy sessions and retries after a failed response", async (c
   ]);
   const session = await adapter.create(directory);
   context.after(() => session.close());
-  let busy = true;
-  const job = new SessionSummaryJob(session.session, () => busy);
-  context.after(() => job.close());
-  await job.update();
   await session.prompt("Work");
-  await job.update();
-  assert.equal(faux.state.callCount, 1);
-  busy = false;
+  const job = new SessionSummaryJob(session.session, () => session.is_running);
+  context.after(() => job.close());
   await assert.rejects(job.update(), /Unavailable/);
-  assert.equal(session.session.sessionName, undefined);
+  assert.equal(session.name, undefined);
   await job.update();
-  assert.equal(session.session.sessionName, "New summary");
+  assert.equal(session.name, "New summary");
 });
 
 test("stores a default model that new sessions and restarts use", async (context) => {
@@ -592,9 +620,9 @@ test("a manual name survives a reopen and stops automatic summaries", async (con
     10,
   );
   const session = await adapter.create(directory);
-  await session.prompt("Start work");
   session.rename("  My   chosen name ");
   assert.equal(session.name, "My chosen name");
+  await session.prompt("Start work");
   await session.close();
   const reopened = await adapter.open(directory, (await adapter.list(directory))[0].path);
   context.after(() => reopened.close());

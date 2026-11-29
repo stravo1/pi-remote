@@ -3,6 +3,8 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 // Marks a session the user named, so automatic summaries stop renaming it.
 const manualNameType = "pi-remote.manual-name";
 
+type ConversationMessage = Extract<AgentSession["messages"][number], { role: "user" | "assistant" }>;
+
 export class SessionSummaryJob {
   private readonly session: AgentSession;
   private readonly isBusy: () => boolean;
@@ -12,8 +14,7 @@ export class SessionSummaryJob {
   private timer?: ReturnType<typeof setTimeout>;
   private periodicTimer?: ReturnType<typeof setTimeout>;
   private pending?: Promise<void>;
-  private hasChanges = false;
-  private activeMessages = "";
+  private hasNewerRequest = false;
   private lastMessages = "";
   private originalSummary?: string;
   private hasInitialSummary = false;
@@ -28,13 +29,16 @@ export class SessionSummaryJob {
     this.armPeriodicTimer();
   }
 
+  /**
+   * Starts the one-time title request after the first prompt, once that prompt is recorded.
+   * Later prompts do nothing, because the periodic check owns the title from then on.
+   */
   schedule(): void {
-    if (this.controller.signal.aborted || this.hasInitialSummary) return;
+    if (!this.canSummarizeInitial) return;
     if (this.pending) {
-      if (this.recentMessages !== this.activeMessages) this.hasChanges = true;
+      this.hasNewerRequest = true;
       return;
     }
-    this.hasChanges = true;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -49,7 +53,6 @@ export class SessionSummaryJob {
     if (this.pending) return this.pending;
     clearTimeout(this.timer);
     this.timer = undefined;
-    this.hasChanges = true;
     return this.hasInitialSummary ? this.startPeriodic() : this.startInitial();
   }
 
@@ -65,16 +68,19 @@ export class SessionSummaryJob {
     clearTimeout(this.periodicTimer);
     this.timer = undefined;
     this.periodicTimer = undefined;
-    this.hasChanges = false;
     this.controller.abort();
     await this.pending?.catch(() => {});
   }
 
   private startInitial(): Promise<void> {
     if (this.pending) return this.pending;
-    this.pending = this.runInitial().finally(() => {
+    this.pending = this.summarizeInitial().finally(() => {
       this.pending = undefined;
-      if (this.hasChanges && !this.hasInitialSummary) this.schedule();
+      if (this.hasNewerRequest) {
+        this.hasNewerRequest = false;
+        // A title discarded because a prompt arrived mid-flight must include that prompt.
+        this.schedule();
+      }
     });
     return this.pending;
   }
@@ -87,22 +93,13 @@ export class SessionSummaryJob {
     return this.pending;
   }
 
-  private async runInitial(): Promise<void> {
-    while (this.hasChanges && !this.controller.signal.aborted && !this.hasInitialSummary) {
-      this.hasChanges = false;
-      this.activeMessages = this.recentMessages;
-      await this.summarizeInitial();
-    }
-  }
-
   private async runPeriodic(): Promise<void> {
     const model = this.session.model;
-    if (!this.is_available || !this.originalSummary || !model) return;
+    if (!this.is_idle || !this.originalSummary || !model) return;
     const messages = this.recentMessages;
     if (messages === "[]" || messages === this.lastMessages) return;
     const result = await this.getSummary(model, messages, this.originalSummary, true);
-    if (!this.is_available || messages !== this.recentMessages || this.originalSummary !== this.session.sessionName)
-      return;
+    if (!this.is_idle || messages !== this.recentMessages || this.originalSummary !== this.session.sessionName) return;
     this.lastMessages = messages;
     if (result === undefined) return;
     this.session.setSessionName(result);
@@ -124,9 +121,18 @@ export class SessionSummaryJob {
   }
 
   private get recentMessages(): string {
+    return this.describeMessages(["user", "assistant"]);
+  }
+
+  /** The first title comes from what the user asked, never from the reply. */
+  private get requestMessages(): string {
+    return this.describeMessages(["user"]);
+  }
+
+  private describeMessages(roles: ConversationMessage["role"][]): string {
     return JSON.stringify(
       this.session.messages
-        .filter((message) => message.role === "user" || message.role === "assistant")
+        .filter((message): message is ConversationMessage => roles.some((role) => role === message.role))
         .slice(-6)
         .map((message) => ({
           role: message.role,
@@ -145,18 +151,28 @@ export class SessionSummaryJob {
   private async summarizeInitial(): Promise<void> {
     const model = this.session.model;
     if (!this.is_available || !model) return;
-    const messages = this.recentMessages;
-    if (messages === "[]" || messages === this.lastMessages) return;
-    const name = await this.getSummary(model, messages);
-    if (!name || !this.is_available || messages !== this.recentMessages) return;
+    const requests = this.requestMessages;
+    if (requests === "[]") return;
+    const name = await this.getSummary(model, requests);
+    if (!name || !this.is_available || requests !== this.requestMessages) return;
     this.session.setSessionName(name);
     this.originalSummary = name;
     this.hasInitialSummary = true;
-    this.lastMessages = messages;
+    this.lastMessages = this.recentMessages;
   }
 
+  /** Manual names and a closing job win over any summary. */
   private get is_available(): boolean {
-    return !this.controller.signal.aborted && !this.isBusy() && !this.session.isStreaming && !this.has_manual_name;
+    return !this.controller.signal.aborted && !this.has_manual_name;
+  }
+
+  /** The periodic check waits for an idle session, the first request does not. */
+  private get is_idle(): boolean {
+    return this.is_available && !this.isBusy() && !this.session.isStreaming;
+  }
+
+  private get canSummarizeInitial(): boolean {
+    return this.is_available && !this.hasInitialSummary;
   }
 
   private get has_manual_name(): boolean {

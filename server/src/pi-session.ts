@@ -111,12 +111,13 @@ export class PiSession {
     if (this.isChanging) throw new Error("The session is changing. Try again when it finishes.");
     if (this.is_running) throw new Error("A run is already active.");
     const prompt = expandSkillCommands(text, this.skillFiles);
+    // The title comes from the first request, so it runs while the reply is still being written.
+    this.summaryJob.schedule();
     this._isRunning = true;
     try {
       await this.session.prompt(prompt, images.length ? { images: images.map(toImageContent) } : undefined);
     } finally {
       this._isRunning = false;
-      this.summaryJob.schedule();
     }
   }
 
