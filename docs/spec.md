@@ -69,7 +69,7 @@ One person runs pi on one machine and uses it from any device through a browser.
   The model list matches the field width and scrolls within a fixed height limit.
   Only models with configured access and supported thinking levels appear. Settings changes require an idle session.
   Choices apply to that session and survive reopening it. They do not change the global defaults.
-- Extension prompts: when pi asks a question through an extension dialog, the client shows a bottom sheet on a phone and a dialog on desktop, with the session it belongs to. A single choice lists its options and answers on tap. A multi select question uses checkboxes and a Submit button. A confirmation shows two buttons, and a text or editor prompt shows a text field. A question that allows free text offers a "Type something" row with an inline field. Dismissing a prompt answers nothing. Every subscriber to the session sees the same prompt and the first answer wins. A prompt that carries a deadline shows it. An open prompt arrives with the snapshot, so a reload or a second device shows it again, and a closed prompt leaves no dialog behind. An extension notice shows as a toast. The run stays active while a prompt waits.
+- Extension prompts: when pi asks a question through an extension dialog, the client shows a bottom sheet on a phone and a panel pinned above the composer on desktop, with the session it belongs to. A single choice lists its options and answers on tap. A multi select question uses checkboxes and a Submit button. A confirmation shows two buttons, and a text or editor prompt shows a text field. A question that allows free text offers a "Type something" row with an inline field. Hiding a prompt answers nothing: it stays open on the server, so the reader can go back to the session list and reopen the session, and the prompt is there again. Only the Cancel action answers it, and the prompt never blocks navigation. Every subscriber to the session sees the same prompt and the first answer wins, which closes it on the others. A prompt that carries a deadline shows it. An open prompt arrives with the snapshot, so a reload or a second device shows it again, and a closed prompt leaves no dialog behind. An extension notice shows as a toast. The run stays active while a prompt waits.
 
 ## Functional requirements
 
@@ -250,7 +250,7 @@ The settings screen also holds an Auto delete section. It deletes a session a ch
 
 `seq` increases by one for each event in a session. A client that sees a gap sends `subscribe` again and gets a new snapshot.
 
-An extension prompt is not a pi event. The tool call that opened it waits, so the run stays active and the server sends the prompt separately. A `question` prompt answers with `answers`, a list of chosen option labels or typed text. A `select` answers with `value`, a `confirm` with `confirmed`, and an `input` or `editor` with `value`. The client sends `cancelled` when the reader dismisses the prompt.
+An extension prompt is not a pi event. The tool call that opened it waits, so the run stays active and the server sends the prompt separately. A `question` prompt answers with `answers`, a list of chosen option labels or typed text. A `select` answers with `value`, a `confirm` with `confirmed`, and an `input` or `editor` with `value`. The client sends `cancelled` only when the reader cancels. Hiding the prompt or leaving the session view does not close it, and the prompt stays in the snapshot until it is answered, cancelled, expires, or its run aborts.
 
 ## Session lifetime on the server
 
