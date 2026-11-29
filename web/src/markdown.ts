@@ -42,7 +42,8 @@ const marked = new Marked({
       const html = highlight.getLanguage(language)
         ? highlight.highlight(text, { language, ignoreIllegals: true }).value
         : escapeHtml(text);
-      return `<pre><code class="hljs">${html}</code></pre>`;
+      const languageClass = language ? ` language-${language}` : "";
+      return `<pre><code class="hljs${languageClass}">${html}</code></pre>`;
     },
     html: ({ text }: Tokens.HTML | Tokens.Tag) => escapeHtml(text),
     image: ({ text }: Tokens.Image) => escapeHtml(text),

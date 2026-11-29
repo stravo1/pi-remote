@@ -10,6 +10,7 @@ import NotificationSettings from "./components/NotificationSettings.vue";
 import ProviderSettings from "./components/ProviderSettings.vue";
 import RetentionSettings from "./components/RetentionSettings.vue";
 import { buttonSize } from "./button-size.ts";
+import { copySelectionAsMarkdown } from "./copy-markdown.ts";
 import { getSessionTitle, projectHash, projectPathFromHash } from "./protocol.ts";
 import { ownCommands } from "./slash-commands.ts";
 import { getTranscriptItems } from "./tool-runs.ts";
@@ -53,6 +54,7 @@ onMounted(() => {
   workspace.start();
   window.addEventListener("hashchange", handleHashChange);
   window.addEventListener("keydown", onStartTyping);
+  document.addEventListener("copy", onCopy);
   if (isProviderSettingsOpen.value) openSettings();
   // A tap on a notification asks an open window to show its session.
   navigator.serviceWorker?.addEventListener("message", (event) => {
@@ -62,7 +64,13 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onStartTyping);
+  document.removeEventListener("copy", onCopy);
 });
+
+// Copying selected reply text lands the markdown it was rendered from, not the HTML.
+function onCopy(event: ClipboardEvent): void {
+  copySelectionAsMarkdown(event);
+}
 
 // A printable key typed anywhere in the session view moves focus to the
 // composer. Focusing during the keydown lets the browser place that first
