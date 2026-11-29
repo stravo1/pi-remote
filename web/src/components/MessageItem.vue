@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
 import ThinkingBlock from "./ThinkingBlock.vue";
 import ToolCard from "./ToolCard.vue";
 import UserText from "./UserText.vue";
@@ -8,20 +7,6 @@ import { renderMarkdown } from "../markdown.ts";
 import type { TranscriptMessage } from "../transcript.ts";
 
 const props = defineProps<{ message: TranscriptMessage; isGroupStart: boolean; tools: Record<string, ToolCall> }>();
-
-const rawText = computed(() =>
-  props.message.content
-    .filter((block) => block.text)
-    .map((block) => block.text)
-    .join("\n\n"),
-);
-const isCopied = ref(false);
-
-async function copyMessage(): Promise<void> {
-  await navigator.clipboard.writeText(rawText.value);
-  isCopied.value = true;
-  setTimeout(() => (isCopied.value = false), 1500);
-}
 </script>
 
 <template>
@@ -97,16 +82,6 @@ async function copyMessage(): Promise<void> {
         <UserText v-else-if="block.text && message.role === 'user'" :text="block.text" />
         <div v-else-if="block.text" class="markdown" data-md-source v-html="renderMarkdown(block.text)" />
       </template>
-    </div>
-    <div v-if="message.role === 'assistant' && rawText" class="mt-1 flex justify-end">
-      <button
-        class="p-1 text-ink-gray-4 hover:text-ink-gray-6"
-        :aria-label="isCopied ? 'Copied' : 'Copy reply as Markdown'"
-        title="Copy reply as Markdown"
-        @click="copyMessage"
-      >
-        <span :class="isCopied ? 'lucide-check' : 'lucide-copy'" class="size-4" aria-hidden="true" />
-      </button>
     </div>
   </article>
 </template>

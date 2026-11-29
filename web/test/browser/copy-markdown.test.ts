@@ -53,16 +53,6 @@ async function open(context: TestContext) {
 }
 
 test(
-  "the copy button lands the markdown the reply was rendered from",
-  { skip: browserSkipReason, timeout: 30_000 },
-  async (context) => {
-    const page = await open(context);
-    await page.getByRole("button", { name: "Copy reply as Markdown" }).click();
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), reply);
-  },
-);
-
-test(
   "copying selected reply text lands the markdown of the selection",
   { skip: browserSkipReason, timeout: 30_000 },
   async (context) => {
