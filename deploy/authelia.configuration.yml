@@ -25,9 +25,9 @@ session:
   secret: '__SESSION_SECRET__'
   name: 'pi_remote_session'
   same_site: 'lax'
-  inactivity: '5 minutes'
-  expiration: '1 hour'
-  remember_me: '1 day'
+  inactivity: '8 hours'
+  expiration: '12 hours'
+  remember_me: '2 weeks'
   cookies:
     - domain: '__DOMAIN__'
       authelia_url: 'https://auth.__DOMAIN__'
