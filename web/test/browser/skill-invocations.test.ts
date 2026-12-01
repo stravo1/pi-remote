@@ -54,7 +54,7 @@ async function open(context: TestContext, messages: object[]) {
 }
 
 test(
-  "shows a skill invocation as one row and hides the skill text until tapped",
+  "marks each skill inside one message bubble and keeps the skill text out",
   { skip: browserSkipReason, timeout: 30_000 },
   async (context) => {
     const { page } = await open(context, [
@@ -75,19 +75,18 @@ test(
     await page.getByText("beta", { exact: true }).waitFor();
     assert.equal(await page.getByText("Skill", { exact: true }).count(), 2);
     for (const text of ["run", "and", "now"]) await page.getByText(text, { exact: true }).waitFor();
-    assert.equal(await page.getByText("The secret instructions.").isVisible(), false);
-    assert.equal(await page.getByText("More secrets.").isVisible(), false);
-    assert.equal(
-      await page
-        .getByText(/References are relative/)
-        .first()
-        .isVisible(),
-      false,
-    );
+    assert.equal(await page.getByText("The secret instructions.").count(), 0);
+    assert.equal(await page.getByText("More secrets.").count(), 0);
+    assert.equal(await page.getByText(/References are relative/).count(), 0);
+    assert.equal(await page.locator("summary").count(), 0, "the skill markers must not open a panel");
 
-    await page.getByText("alpha", { exact: true }).click();
-    await page.getByText("The secret instructions.").waitFor();
-    assert.equal(await page.getByText("More secrets.").isVisible(), false);
+    const isOneBubble = await page.evaluate(() => {
+      const paragraph = (value: string) =>
+        Array.from(document.querySelectorAll("p")).find((item) => item.textContent?.trim() === value);
+      const first = paragraph("run");
+      return !!first && first.parentElement === paragraph("now")?.parentElement;
+    });
+    assert.ok(isOneBubble, "the prompt text should render inside one bubble");
   },
 );
 
