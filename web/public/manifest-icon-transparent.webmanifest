@@ -1,0 +1,27 @@
+{
+  "id": "/?icon-test=transparent",
+  "name": "pi alpha",
+  "short_name": "pi alpha",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/home-icon-transparent-v2-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/home-icon-transparent-v2-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/home-icon-transparent-v2-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
